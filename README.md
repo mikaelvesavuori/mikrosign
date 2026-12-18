@@ -4,7 +4,7 @@
 
 [![npm version](https://img.shields.io/npm/v/mikrosign.svg)](https://www.npmjs.com/package/mikrosign)
 [![bundle size](https://img.shields.io/bundlephobia/minzip/mikrosign)](https://bundlephobia.com/package/mikrosign)
-![Build Status](https://github.com/username/mikrosign/workflows/main/badge.svg)
+![Build Status](https://github.com/mikaelvesavuori/mikrosign/workflows/main/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
 ---
@@ -19,6 +19,8 @@ MikroSign provides cryptographic verification for API endpoints without external
 - **Edge case handling**: Robust against various input formats and error conditions
 
 ## Installation
+
+Requires Node.js 20 or later.
 
 ```bash
 npm install mikrosign -S
@@ -88,13 +90,23 @@ MikroSign creates a canonical string by combining:
 
 This string is then signed using HMAC with your secret key to create a signature. The server can recreate this signature using the same information and verify that it matches.
 
+### Canonicalization details
+
+- Object keys are sorted recursively so key order does not affect the signature.
+- Circular references are replaced with a sentinel value (`[Circular]`) so both signer and verifier always agree on the canonical form.
+- `BigInt` values are serialized as their decimal string.
+- The HTTP method must consist of RFC 7230 token characters; `sign()` throws and `verify()` returns `false` otherwise.
+- `verify()` never throws — any malformed input simply yields `false`.
+
 ### Security features
 
 - **Timestamp validation**: Prevents replay attacks by rejecting expired requests
 - **Constant-time comparison**: Prevents timing attacks when verifying signatures
 - **Future timestamp protection**: Rejects requests with timestamps from the future
+- **Method validation**: HTTP methods are validated as RFC 7230 tokens, preventing canonical-string delimiter injection
 - **Signature format validation**: Guards against malformed signatures
-- **Robust body handling**: Consistently processes various body types and formats
+- **Robust body handling**: Consistently processes various body types and formats, including circular references and BigInt values (which canonicalize deterministically)
+- **Never-throwing verification**: `verify()` returns `false` for any malformed input instead of throwing
 - **Error resilience**: Gracefully handles edge cases and malformed inputs
 
 ## Integration Examples
@@ -148,17 +160,16 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
 
       - name: Prepare deployment payload
         id: payload
         run: |
-          echo "::set-output name=version::$(node -p "require('./package.json').version")"
-          echo "::set-output name=commit::$(git rev-parse HEAD)"
-
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Sign and deploy update
         run: |
           npm install mikrosign

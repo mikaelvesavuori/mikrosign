@@ -36,6 +36,19 @@ describe('Initialization', () => {
 
   test('It should throw error if secret is empty', () => {
     expect(() => new MikroSign('')).toThrowError();
+    expect(() => new MikroSign('   ')).toThrowError();
+  });
+
+  test('It should throw error for an unsupported algorithm', () => {
+    expect(() => new MikroSign(SECRET, { algorithm: 'not-a-real-hash' })).toThrowError(
+      /Unsupported algorithm/
+    );
+  });
+
+  test('It should normalize algorithm casing', () => {
+    const instance = new MikroSign(SECRET, { algorithm: 'SHA512' });
+    const { timestamp, signature } = instance.sign(METHOD, PATH, BODY);
+    expect(instance.verify(METHOD, PATH, BODY, timestamp, signature)).toBe(true);
   });
 });
 
@@ -307,16 +320,24 @@ describe('Edge cases', () => {
   });
 
   test('It should handle non-string path values', () => {
-    // @ts-ignore - Deliberately passing wrong type for test
+    // @ts-expect-error - Deliberately passing wrong type for test
     const { timestamp, signature } = mikroSign.sign(METHOD, null, BODY);
     // Should not throw but create a default path
     expect(mikroSign.verify(METHOD, '/', BODY, timestamp, signature)).toBe(true);
   });
 
   test('It should handle non-string method values', () => {
-    // @ts-ignore - Deliberately passing wrong type for test
-    const result = mikroSign.sign(undefined, PATH, BODY);
-    expect(result).toHaveProperty('signature');
+    // @ts-expect-error - Deliberately passing wrong type for test
+    expect(() => mikroSign.sign(undefined, PATH, BODY)).toThrow();
+    // @ts-expect-error - Deliberately passing wrong type for test
+    expect(() => mikroSign.sign(123, PATH, BODY)).toThrow();
+  });
+
+  test('It should reject methods containing the canonical string delimiter', () => {
+    expect(() => mikroSign.sign('GET;POST', PATH, BODY)).toThrow();
+
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, BODY);
+    expect(mikroSign.verify('GET;POST', PATH, BODY, timestamp, signature)).toBe(false);
   });
 
   test('It should handle circular references in body', () => {
@@ -324,6 +345,56 @@ describe('Edge cases', () => {
     circularObj.self = circularObj;
 
     expect(() => mikroSign.sign(METHOD, PATH, circularObj)).not.toThrow();
+  });
+
+  test('It should round-trip circular bodies through sign and verify', () => {
+    const circularObj: any = { name: 'circular', count: 1 };
+    circularObj.self = circularObj;
+
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, circularObj);
+    expect(mikroSign.verify(METHOD, PATH, circularObj, timestamp, signature)).toBe(true);
+  });
+
+  test('It should round-trip circular arrays in body', () => {
+    const arr: any = [1, 'two'];
+    arr.push(arr);
+
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, arr);
+    expect(mikroSign.verify(METHOD, PATH, arr, timestamp, signature)).toBe(true);
+  });
+
+  test('It should handle function and symbol bodies without throwing', () => {
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, (() => 'fn') as any);
+    expect(mikroSign.verify(METHOD, PATH, (() => 'fn') as any, timestamp, signature)).toBe(true);
+  });
+
+  test('It should round-trip bodies containing BigInt values', () => {
+    const body = { id: 9007199254740993n, nested: { amount: 42n } };
+
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, body);
+    expect(mikroSign.verify(METHOD, PATH, body, timestamp, signature)).toBe(true);
+  });
+
+  test('It should round-trip bodies with __proto__ keys without polluting prototypes', () => {
+    const body = JSON.parse('{"__proto__":{"polluted":true},"a":1}');
+
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, body);
+    expect(mikroSign.verify(METHOD, PATH, body, timestamp, signature)).toBe(true);
+    expect(({} as any).polluted).toBeUndefined();
+  });
+
+  test('It should return false (not throw) when verification encounters an unserializable body', () => {
+    const { timestamp, signature } = mikroSign.sign(METHOD, PATH, BODY);
+    const hostileBody = Object.create(null);
+    Object.defineProperty(hostileBody, 'boom', {
+      enumerable: true,
+      get() {
+        throw new Error('getter trap');
+      }
+    });
+
+    expect(() => mikroSign.verify(METHOD, PATH, hostileBody, timestamp, signature)).not.toThrow();
+    expect(mikroSign.verify(METHOD, PATH, hostileBody, timestamp, signature)).toBe(false);
   });
 
   test('It should normalize body serialization for verification', () => {

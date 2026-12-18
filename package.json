@@ -1,7 +1,7 @@
 {
   "name": "mikrosign",
   "description": "Lightweight HMAC request signing with zero dependencies.",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "author": "Mikael Vesavuori",
   "license": "MIT",
   "keywords": [
@@ -9,7 +9,8 @@
     "signing",
     "security"
   ],
-  "main": "lib/index.js",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mikaelvesavuori/mikrosign"
@@ -20,41 +21,53 @@
   "homepage": "https://github.com/mikaelvesavuori/mikrosign",
   "exports": {
     ".": {
-      "require": "./lib/index.js",
-      "import": "./lib/index.mjs"
+      "import": {
+        "types": "./lib/index.d.mts",
+        "default": "./lib/index.mjs"
+      },
+      "require": {
+        "types": "./lib/index.d.ts",
+        "default": "./lib/index.js"
+      }
     }
   },
   "files": [
-    "/lib",
+    "lib",
     "!/lib/**/*.map",
-    "!/tests"
+    "CHANGELOG.md"
   ],
-  "bin": {
-    "mikrosign": "lib/index.js"
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "glob": "^15.0.8",
+    "minimatch": "^11.0.8",
+    "tar": "^8.0.2"
   },
   "scripts": {
     "test": "npm run test:licenses && npm run test:types && npm run lint && npm run test:unit",
-    "test:types": "npx type-coverage --at-least 85 --strict --ignore-files \"tests/**/*.ts\" --ignore-files \"*.ts\" --ignore-files \"src/application/errors/*.ts\" --ignore-files \"testdata/*.ts\"",
-    "test:licenses": "npx license-compliance --direct --allow 'MIT;ISC;0BSD;BSD-2-Clause;BSD-3-Clause;Apache-2.0;Unlicense;CC0-1.0'",
+    "test:types": "npx type-coverage --at-least 85 --strict --ignore-files \"tests/**/*.ts\" --ignore-files \"*.ts\"",
+    "test:licenses": "npx license-checker-rseidelsohn --onlyAllow 'MIT;ISC;0BSD;BSD-2-Clause;BSD-3-Clause;Apache-2.0;Unlicense;CC0-1.0;BlueOak-1.0.0;MPL-2.0;CC-BY-3.0;MIT OR Apache-2.0;(MIT AND CC-BY-3.0)'",
     "test:unit": "npx vitest run --coverage",
     "test:watch": "npx vitest --watch",
-    "build": "npm run clean && tsup src --format esm,cjs --dts && mv dist lib",
-    "clean": "rm -rf lib && rm -rf dist",
+    "build": "npm run clean && tsup src/index.ts --format esm,cjs --dts --out-dir lib",
+    "clean": "rm -rf lib dist",
     "lint": "npx @biomejs/biome check --write ./src ./tests",
     "package": "npm pack",
     "prepublishOnly": "npm run build",
     "prepare": "husky"
   },
   "devDependencies": {
-    "@biomejs/biome": "1",
-    "@types/node": "latest",
-    "@vitest/coverage-v8": "2",
-    "husky": "9",
-    "license-compliance": "latest",
-    "tsup": "8",
-    "tsx": "latest",
-    "type-coverage": "2",
-    "typescript": "5",
-    "vitest": "2"
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "husky": "^9.1.7",
+    "license-checker-rseidelsohn": "^5.0.1",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "type-coverage": "^2.31.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }
